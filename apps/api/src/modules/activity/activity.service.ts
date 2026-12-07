@@ -40,6 +40,7 @@ export const CATEGORIES = [
   'learning',
   'kpop',
   'bl',
+  'date',
 ] as const;
 
 export type FeedFilters = {
@@ -623,6 +624,7 @@ function guessCategory(
   emoji: string,
 ): (typeof CATEGORIES)[number] {
   const t = `${emoji} ${text}`.toLowerCase();
+  if (/date|dating|💘|🌹|💑/.test(t)) return 'date';
   if (/chai|coffee|café|cafe|🍵|☕/.test(t)) return 'coffee';
   if (/trek|hike|outdoors|⛰️|🥾/.test(t)) return 'outdoors';
   if (/badminton|football|run|sports|🏸|⚽/.test(t)) return 'sports';

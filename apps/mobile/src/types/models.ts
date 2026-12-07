@@ -49,7 +49,8 @@ export type CategoryId =
   | 'tech'
   | 'learning'
   | 'kpop'
-  | 'bl';
+  | 'bl'
+  | 'date';
 
 export type Category = { id: CategoryId; label: string; emoji: string; gradient: GradientKey };
 

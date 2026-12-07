@@ -13,6 +13,7 @@ export const CATEGORIES: Category[] = [
   { id: 'learning', label: 'Learning', emoji: '📚', gradient: 'cyan' },
   { id: 'kpop', label: 'K-pop', emoji: '💜', gradient: 'violet' },
   { id: 'bl', label: 'BL', emoji: '💗', gradient: 'pink' },
+  { id: 'date', label: 'Date', emoji: '💘', gradient: 'red' },
 ];
 
 export const INTERESTS = [
@@ -42,6 +43,7 @@ export const INTERESTS = [
   'Movies',
   'K-pop',
   'BL',
+  'Dating',
 ];
 
 export const ME_ID = 'me';
@@ -395,6 +397,26 @@ const BASE_ACTIVITIES: Omit<Activity, 'geo'>[] = [
     distanceKm: 3.1,
     capacity: 8,
     participantIds: ['u3', 'u1', 'u7'],
+    joinPolicy: 'approval',
+    visibility: 'public',
+    myStatus: 'none',
+  },
+  {
+    id: 'a14',
+    title: 'Sunset coffee date',
+    emoji: '💘',
+    description:
+      'Low-pressure first date: filter coffee, a walk around the lake, and zero small-talk quizzes. Looking for someone curious and kind.',
+    categoryId: 'date',
+    format: 'one_on_one',
+    hostId: 'u1',
+    startsAt: at(1, 17, 30),
+    durationMins: 90,
+    area: 'Cubbon Park',
+    venue: 'Third Wave / park benches nearby',
+    distanceKm: 4.2,
+    capacity: 2,
+    participantIds: ['u1'],
     joinPolicy: 'approval',
     visibility: 'public',
     myStatus: 'none',

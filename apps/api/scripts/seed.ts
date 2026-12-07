@@ -184,7 +184,8 @@ type Plan = {
     | 'tech'
     | 'learning'
     | 'kpop'
-    | 'bl';
+    | 'bl'
+    | 'date';
   format: 'group' | 'one_on_one';
   startsAt: string;
   durationMins: number;
@@ -422,6 +423,24 @@ const PLANS: Plan[] = [
     visibility: 'public',
     emoji: '💗',
     going: ['ananya', 'sneha'],
+  },
+  {
+    key: 'date',
+    host: 'ananya',
+    title: 'Sunset coffee date',
+    description:
+      'Low-pressure first date: filter coffee, a walk around the lake, and zero small-talk quizzes. Looking for someone curious and kind.',
+    categoryId: 'date',
+    format: 'one_on_one',
+    startsAt: at(1, 17, 30),
+    durationMins: 90,
+    area: 'Cubbon Park',
+    venue: 'Third Wave / park benches nearby',
+    capacity: 2,
+    joinPolicy: 'approval',
+    visibility: 'public',
+    emoji: '💘',
+    going: [],
   },
 ];
 
