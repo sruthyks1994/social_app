@@ -1,0 +1,10 @@
+What's new in 1.0.0
+
+• Discover nearby plans and join or host meetups
+• Privacy-first map with ~500 m snapped positions and short-lived vibes
+• Instant hangouts from a live vibe
+• In-app chat for plans and DMs
+• Verification badges and verified-only plans
+• Check-in + reliability score
+• Trusted contact, share-my-plan, and SOS
+• Confidential reports with 24h acknowledgement

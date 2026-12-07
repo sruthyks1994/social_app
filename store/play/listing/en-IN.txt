@@ -1,0 +1,49 @@
+# Google Play Store listing — English (India)
+
+## App name (max 30)
+Gather
+
+## Short description (max 80)
+Find verified people nearby and do real plans — treks, chai, games. 18+.
+
+## Full description (max 4000)
+Gather is the India-first social app for real-life plans — not another endless feed.
+
+Find people near you who want to do something today: badminton in HSR, chai in Koramangala, a weekend trek, board games, or a jam session. Host a plan or join one. Chat in-app. Meet in public.
+
+WHY GATHER
+• Plans over posts — discover nearby activities, not Reels
+• Location privacy — map positions are snapped (~500 m), never raw GPS on your profile
+• Venue unlock — exact spot only after you’re approved
+• Short-lived vibes — “Up for chai” for 1–3 hours, then it disappears
+• Phone stays private — chat in Gather; your number is never on your profile
+• 18+ with verification badges — phone, photo check, government ID via DigiLocker partners
+• Safety tools — trusted contact, share-my-plan, SOS, block & confidential reports
+
+HOW IT WORKS
+1. Sign in with your Indian mobile number
+2. Set interests and (optionally) appear on the map
+3. Browse nearby plans or drop a vibe and turn it into an instant hangout
+4. Request to join, get approved, see the venue, check in when you arrive
+
+BUILT FOR INDIA
+Bengaluru-first density. WhatsApp/SMS OTP with DLT-ready delivery. Designed for mid-range Android and patchy data. Compliant with DPDP Act expectations and IT Rules reporting timelines.
+
+Gather is for adults (18+) who want to meet people through shared activities. Always meet in public for first hangouts. If you’re in danger, call 112.
+
+Find your people. Do real things.
+
+## Category
+Social
+
+## Tags (internal / ASO)
+meetup, plans, friends nearby, hangout, Bengaluru, social discovery, activities, 18+
+
+## Contact email (support)
+support@gather.app
+
+## Marketing / website
+https://gather.app
+
+## Privacy policy URL (host the file in store/play/legal/)
+https://gather.app/privacy

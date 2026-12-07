@@ -1,0 +1,31 @@
+# Dependencies & builds
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Local data & secrets (embedded database, generated keys)
+.data/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+credentials/
+google-services.json
+
+# Expo / React Native
+.expo/
+web-build/
+ios/
+android/
+expo-env.d.ts
+
+# Local AI / editor tooling
+.claude/
+.cursor/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

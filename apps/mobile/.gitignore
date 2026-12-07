@@ -1,0 +1,40 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+android/
+ios/
+android/local.properties
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+*.keystore
+
+# EAS / store secrets
+credentials/
+credentials.json
+store/play-service-account.json
+google-services.json
+*.keystore
+*.jks
+
+# macOS
+.DS_Store
+
+# local env
+.env
+.env.*
+
+# typescript
+*.tsbuildinfo

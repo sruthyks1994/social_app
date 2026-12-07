@@ -1,0 +1,56 @@
+# Production-like local stack: PostgreSQL 17 + PostGIS, Valkey (Redis), API and worker.
+# Not needed for everyday development — `npm run dev` in apps/api uses an embedded database.
+#
+#   docker compose up --build
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: gather
+      POSTGRES_PASSWORD: gather
+      POSTGRES_DB: gather
+    ports: ['5432:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gather']
+      interval: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    # Queue data must never be evicted; cache keys always carry TTLs.
+    command: ['valkey-server', '--maxmemory-policy', 'noeviction', '--appendonly', 'yes']
+    ports: ['6379:6379']
+
+  migrate:
+    build: ./apps/api
+    command: ['node', 'dist/platform/db/migrate-cli.js']
+    environment: &env
+      NODE_ENV: development
+      DATABASE_URL: postgres://gather:gather@db:5432/gather
+      REDIS_URL: redis://valkey:6379
+      DEV_FIXED_OTP: '123456'
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: ./apps/api
+    environment:
+      <<: *env
+      ROLE: api
+    ports: ['3000:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_started }
+
+  worker:
+    build: ./apps/api
+    command: ['node', 'dist/main', '--worker']
+    environment:
+      <<: *env
+      ROLE: worker
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
