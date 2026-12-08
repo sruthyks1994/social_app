@@ -1,33 +1,35 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { INTERESTS } from '@/data/seed';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/store/app-store';
 import { useOnboarding } from '@/store/onboarding';
 import { toast } from '@/store/ui';
-import { space } from '@/theme';
+import type { PlaceFavorite } from '@/types/models';
 import { AuthStep } from '@/ui/auth-step';
-import { Chip, tap, Txt } from '@/ui/primitives';
+import { InterestPicker } from '@/ui/interest-picker';
+import { tap, Txt } from '@/ui/primitives';
+import { space } from '@/theme';
 
 const MIN = 3;
 
 export default function Interests() {
   const draft = useOnboarding();
   const complete = useApp((s) => s.completeOnboarding);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [interestIds, setInterestIds] = useState<string[]>([]);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [placeIds, setPlaceIds] = useState<string[]>([]);
+  const [places, setPlaces] = useState<PlaceFavorite[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const toggle = (i: string) => setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : p.length >= 10 ? p : [...p, i]));
-  const remaining = MIN - picked.length;
+  const remaining = MIN - labels.length;
 
   return (
     <AuthStep
       step={4}
       title="What are you into?"
-      subtitle="Pick at least 3. We'll use these to suggest activities and people."
-      cta={remaining > 0 ? `Pick ${remaining} more` : `Let's go · ${picked.length} selected`}
+      subtitle="Pick parents, subs, and favorite places. We'll match you with people nearby."
+      cta={remaining > 0 ? `Pick ${remaining} more` : `Let's go · ${labels.length} selected`}
       disabled={remaining > 0}
       loading={loading}
       onNext={async () => {
@@ -37,7 +39,9 @@ export default function Interests() {
             name: draft.name.trim(),
             birthYear: Number(draft.birthYear),
             bio: draft.bio.trim(),
-            interests: picked,
+            interests: labels,
+            interestIds,
+            placeIds,
           });
           tap('success');
         } catch (err) {
@@ -46,16 +50,23 @@ export default function Interests() {
           setLoading(false);
         }
       }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {INTERESTS.map((i, idx) => (
-          <Animated.View key={i} entering={FadeIn.delay(idx * 25)}>
-            <Chip label={i} selected={picked.includes(i)} onPress={() => toggle(i)} />
-          </Animated.View>
-        ))}
+      <InterestPicker
+        selectedIds={interestIds}
+        selectedLabels={labels}
+        placeIds={placeIds}
+        places={places}
+        onChange={(next) => {
+          setInterestIds(next.interestIds);
+          setLabels(next.labels);
+          setPlaceIds(next.placeIds);
+          setPlaces(next.places);
+        }}
+      />
+      <View style={{ marginTop: space.lg }}>
+        <Txt v="caption" color="textFaint">
+          Existing community tags appear as you type. Spelling suggestions are optional.
+        </Txt>
       </View>
-      <Txt v="caption" color="textFaint" style={{ marginTop: space.lg }}>
-        You can change these later from your profile.
-      </Txt>
     </AuthStep>
   );
 }

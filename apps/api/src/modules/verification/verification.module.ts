@@ -29,6 +29,7 @@ import {
   Public,
 } from '../../platform/security/auth.guard.js';
 import { CryptoService } from '../../platform/security/crypto.service.js';
+import { KycProvider } from './kyc.provider.js';
 
 /**
  * Verification stores provider verdicts only. Photo (liveness) and ID (DigiLocker via a licensed
@@ -40,6 +41,7 @@ export class VerificationService {
     @Inject(DB) private readonly db: Database,
     @Inject(ENV) private readonly env: Env,
     @Inject(CryptoService) private readonly crypto: CryptoService,
+    @Inject(KycProvider) private readonly kyc: KycProvider,
   ) {}
 
   async recordPhone(tx: Executor, userId: string) {
@@ -72,19 +74,19 @@ export class VerificationService {
       return { type, status: 'verified' as const, provider: 'sim' as const };
     }
 
-    // Pending session — partner SDK/URL completes verification; webhook finalizes.
+    const session = await this.kyc.startSession({ userId, type, reference });
+
     await this.db.execute(
       sql`INSERT INTO verification.records (id, user_id, type, status, provider, provider_reference)
-          VALUES (${newId()}, ${userId}, ${type}, 'pending', ${provider}, ${reference})`,
+          VALUES (${newId()}, ${userId}, ${type}, 'pending', ${session.provider}, ${session.providerReference})`,
     );
 
-    const sessionUrl = `https://verify.gather.app/session/${reference}?type=${type}&user=${userId.slice(0, 8)}`;
     return {
       type,
       status: 'pending' as const,
-      provider,
-      sessionUrl,
-      providerReference: reference,
+      provider: session.provider,
+      sessionUrl: session.sessionUrl,
+      providerReference: session.providerReference,
     };
   }
 
@@ -167,7 +169,7 @@ class VerificationController {
 
 @Module({
   controllers: [VerificationController],
-  providers: [VerificationService],
+  providers: [VerificationService, KycProvider],
   exports: [VerificationService],
 })
 export class VerificationModule {}

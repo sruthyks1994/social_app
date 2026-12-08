@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { goBack } from '@/lib/nav';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,8 +33,13 @@ export default function UserProfile() {
   const activities = useApp((s) => s.activities);
   const blockedIds = useApp((s) => s.blockedIds);
   const me = useApp((s) => s.me);
+  const fetchUser = useApp((s) => s.fetchUser);
   const { openDirect, blockUser, unblockUser } = useApp.getState();
   const [now] = useState(Date.now);
+
+  useEffect(() => {
+    if (id) void fetchUser(id);
+  }, [id, fetchUser]);
 
   if (!user) {
     return (
@@ -47,7 +52,15 @@ export default function UserProfile() {
 
   const blocked = blockedIds.includes(user.id);
   const hosting = activities.filter((a) => a.hostId === user.id && !a.cancelled && new Date(a.startsAt).getTime() > now);
-  const shared = user.interests.filter((i) => me.interests.includes(i));
+  const shared = user.sharedInterests?.length
+    ? user.sharedInterests
+    : user.interests.filter((i) => me.interests.includes(i));
+  const matchPct =
+    typeof user.matchPct === 'number'
+      ? user.matchPct
+      : shared.length
+        ? Math.round((100 * shared.length) / Math.max(user.interests.length, me.interests.length, 1))
+        : 0;
 
   const block = () =>
     confirm({
@@ -122,7 +135,7 @@ export default function UserProfile() {
               <Txt v="tag" color="textMuted" upper>
                 Into
               </Txt>
-              {shared.length ? (
+              {matchPct > 0 ? (
                 <View
                   style={{
                     backgroundColor: swatch.lime,
@@ -132,7 +145,10 @@ export default function UserProfile() {
                     borderWidth: 1.5,
                     borderColor: ON_SWATCH,
                   }}>
-                  <Text style={{ fontFamily: fonts.monoBold, fontSize: 10, color: ON_SWATCH }}>{shared.length} IN COMMON 🤝</Text>
+                  <Text style={{ fontFamily: fonts.monoBold, fontSize: 10, color: ON_SWATCH }}>
+                    {matchPct}% MATCH
+                    {shared.length ? ` · ${shared.length} SHARED` : ''}
+                  </Text>
                 </View>
               ) : null}
             </Row>
@@ -141,6 +157,21 @@ export default function UserProfile() {
                 <Chip key={i} label={i} size="sm" selected={shared.includes(i)} />
               ))}
             </Row>
+            {user.sharedPlaces?.length || user.places?.length ? (
+              <View style={{ gap: space.xs }}>
+                <Txt v="tag" color="textMuted" upper>
+                  Places
+                </Txt>
+                <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+                  {(user.sharedPlaces?.length
+                    ? user.sharedPlaces
+                    : (user.places ?? []).map((p) => p.name)
+                  ).map((name) => (
+                    <Chip key={name} label={name} size="sm" selected={!!user.sharedPlaces?.includes(name)} />
+                  ))}
+                </Row>
+              </View>
+            ) : null}
           </Animated.View>
 
           {hosting.length ? (

@@ -273,6 +273,66 @@ describe('privacy and safety', () => {
       .send({ subjectType: 'user', subjectId: b.id, reason: 'spam' })
       .expect(201);
   });
+
+  it('dedupes community interests and returns match % on people', async () => {
+    const a = await signUp('Matcher A', {
+      lat: 12.9121,
+      lng: 77.6446,
+      onMap: true,
+    });
+    const b = await signUp('Matcher B', {
+      lat: 12.913,
+      lng: 77.645,
+      onMap: true,
+    });
+
+    const created = await api()
+      .post('/v1/interests')
+      .set(auth(a))
+      .send({ name: 'Biriyani' })
+      .expect(201);
+    const again = await api()
+      .post('/v1/interests')
+      .set(auth(b))
+      .send({ name: 'Biriyani!!' })
+      .expect(201);
+    expect(again.body.id).toBe(created.body.id);
+
+    const suggest = await api()
+      .get('/v1/interests?q=Biryani')
+      .set(auth(a))
+      .expect(200);
+    expect(
+      suggest.body.suggestions.some(
+        (s: { id: string }) => s.id === created.body.id,
+      ) ||
+        suggest.body.matches.some(
+          (s: { id: string }) => s.id === created.body.id,
+        ),
+    ).toBe(true);
+
+    await api()
+      .patch('/v1/me')
+      .set(auth(a))
+      .send({ interestIds: [created.body.id] })
+      .expect(200);
+    await api()
+      .patch('/v1/me')
+      .set(auth(b))
+      .send({ interestIds: [created.body.id] })
+      .expect(200);
+
+    const people = await api()
+      .get('/v1/people?radiusKm=12')
+      .set(auth(a))
+      .expect(200);
+    const hit = people.body.people.find(
+      (p: { user: { id: string } }) => p.user.id === b.id,
+    );
+    expect(hit).toBeTruthy();
+    expect(hit.matchPct).toBeGreaterThan(0);
+    expect(hit.sharedInterests).toContain('Biriyani');
+  });
 });
 
 describe('plans', () => {

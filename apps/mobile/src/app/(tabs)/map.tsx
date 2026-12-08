@@ -358,6 +358,12 @@ export default function MapScreen() {
                           <Txt v="caption" color="textMuted" numberOfLines={1}>
                             ~{u.area} · {distanceLabel(km)} · {activeLabel(u.lastActiveMins)}
                           </Txt>
+                          {typeof u.matchPct === 'number' ? (
+                            <Txt v="mono" color="primaryText" upper>
+                              {u.matchPct}% match
+                              {u.sharedInterests?.length ? ` · ${u.sharedInterests.slice(0, 2).join(', ')}` : ''}
+                            </Txt>
+                          ) : null}
                         </View>
                       </Row>
                       {item.vibeText ? (

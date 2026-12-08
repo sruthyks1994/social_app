@@ -1,0 +1,79 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Gather API",
+    "version": "1.0.0",
+    "description": "India-first social discovery & activity platform. All authenticated routes use Bearer access tokens."
+  },
+  "servers": [{ "url": "/v1" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness",
+        "security": [],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/app-config": {
+      "get": {
+        "summary": "Mobile force-upgrade and feature flags",
+        "security": [],
+        "responses": { "200": { "description": "Config" } }
+      }
+    },
+    "/auth/otp/request": {
+      "post": {
+        "summary": "Request OTP",
+        "security": [],
+        "responses": { "200": { "description": "OTP sent" } }
+      }
+    },
+    "/auth/otp/verify": {
+      "post": {
+        "summary": "Verify OTP",
+        "security": [],
+        "responses": { "200": { "description": "Tokens + user" } }
+      }
+    },
+    "/me/photos": {
+      "post": {
+        "summary": "Upload primary profile photo (base64)",
+        "responses": { "201": { "description": "Photo URL" } }
+      }
+    },
+    "/activities": {
+      "get": {
+        "summary": "Nearby plans feed",
+        "parameters": [
+          { "name": "radiusKm", "in": "query", "schema": { "type": "number" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "when", "in": "query", "schema": { "type": "string", "enum": ["any", "today", "weekend", "week"] } },
+          { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["group", "one_on_one"] } },
+          { "name": "verifiedHosts", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "openOnly", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": { "200": { "description": "Activities" } }
+      }
+    },
+    "/admin/reports": {
+      "get": {
+        "summary": "Moderation queue (x-admin-key)",
+        "security": [],
+        "responses": { "200": { "description": "Reports" } }
+      }
+    },
+    "/notifications/device-token": {
+      "post": {
+        "summary": "Register Expo push token",
+        "responses": { "200": { "description": "Registered" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    }
+  },
+  "security": [{ "bearer": [] }]
+}

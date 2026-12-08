@@ -6,25 +6,35 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { INTERESTS } from '@/data/seed';
 import { useApp } from '@/store/app-store';
 import { toast } from '@/store/ui';
 import { fonts, ON_SWATCH, space, stroke, swatch, type SwatchName, useTheme } from '@/theme';
+import type { PlaceFavorite } from '@/types/models';
 import { Avatar, Header, Input } from '@/ui/components';
-import { Button, Chip, PressableScale, Row, Screen, tap, Txt } from '@/ui/primitives';
+import { InterestPicker } from '@/ui/interest-picker';
+import { Button, PressableScale, Row, Screen, tap, Txt } from '@/ui/primitives';
 
 export default function EditProfile() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const me = useApp((s) => s.me);
   const update = useApp((s) => s.updateProfile);
+  const uploadPhoto = useApp((s) => s.uploadPhoto);
   const [name, setName] = useState(me.name);
   const [bio, setBio] = useState(me.bio);
   const [color, setColor] = useState<SwatchName>(me.avatarGradient);
+  const [interestIds, setInterestIds] = useState(me.interestIds ?? []);
   const [interests, setInterests] = useState(me.interests);
+  const [placeIds, setPlaceIds] = useState(me.placeIds ?? []);
+  const [places, setPlaces] = useState<PlaceFavorite[]>(me.places ?? []);
   const [photo, setPhoto] = useState<string | undefined>(me.photoUri);
+  const [pendingPhoto, setPendingPhoto] = useState<{
+    uri: string;
+    base64?: string;
+    contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const toggle = (i: string) => setInterests((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
   const valid = name.trim().length >= 2 && interests.length >= 3;
 
   const pickPhoto = async () => {
@@ -33,10 +43,18 @@ export default function EditProfile() {
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
-      exif: false, // never read location metadata from the photo
+      exif: false,
+      base64: true,
     });
     if (!res.canceled && res.assets[0]) {
-      setPhoto(res.assets[0].uri);
+      const asset = res.assets[0];
+      const mime = (asset.mimeType ?? 'image/jpeg') as 'image/jpeg' | 'image/png' | 'image/webp';
+      setPhoto(asset.uri);
+      setPendingPhoto({
+        uri: asset.uri,
+        base64: asset.base64 ?? undefined,
+        contentType: mime === 'image/png' || mime === 'image/webp' ? mime : 'image/jpeg',
+      });
       tap('success');
     }
   };
@@ -116,11 +134,18 @@ export default function EditProfile() {
             <Txt v="tag" color="textMuted" upper style={{ marginLeft: 4 }}>
               Interests · {interests.length}
             </Txt>
-            <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
-              {INTERESTS.map((i) => (
-                <Chip key={i} label={i} size="sm" selected={interests.includes(i)} onPress={() => toggle(i)} />
-              ))}
-            </Row>
+            <InterestPicker
+              selectedIds={interestIds}
+              selectedLabels={interests}
+              placeIds={placeIds}
+              places={places}
+              onChange={(next) => {
+                setInterestIds(next.interestIds);
+                setInterests(next.labels);
+                setPlaceIds(next.placeIds);
+                setPlaces(next.places);
+              }}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -137,13 +162,37 @@ export default function EditProfile() {
           borderColor: c.ink,
         }}>
         <Button
-          title={valid ? 'Save changes' : 'Pick at least 3 interests'}
-          disabled={!valid}
-          onPress={() => {
-            update({ name: name.trim(), bio: bio.trim(), avatarGradient: color, interests, photoUri: photo });
-            tap('success');
-            toast('Profile saved', 'success');
-            goBack();
+          title={saving ? 'Saving…' : valid ? 'Save changes' : 'Pick at least 3 interests'}
+          disabled={!valid || saving}
+          onPress={async () => {
+            setSaving(true);
+            try {
+              let photoUri = photo;
+              if (pendingPhoto) {
+                photoUri = await uploadPhoto(
+                  pendingPhoto.uri,
+                  pendingPhoto.contentType,
+                  pendingPhoto.base64,
+                );
+              }
+              await update({
+                name: name.trim(),
+                bio: bio.trim(),
+                avatarGradient: color,
+                interests,
+                interestIds,
+                placeIds,
+                places,
+                photoUri,
+              });
+              tap('success');
+              toast('Profile saved', 'success');
+              goBack();
+            } catch (err) {
+              toast(err instanceof Error ? err.message : 'Could not save profile', 'danger');
+            } finally {
+              setSaving(false);
+            }
           }}
         />
       </View>

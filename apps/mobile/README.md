@@ -37,6 +37,8 @@ Sign in with a real OTP from the API. In development the code is returned as `de
 
 `src/lib/api.ts` talks to Nest `/v1/*` with rotating refresh tokens. `src/store/app-store.ts` maps every screen action to the real API (no local mock seed).
 
+Discover filters hit `GET /activities` server-side. Profile photos upload via `POST /me/photos`. On launch the app checks `GET /app-config` for force-upgrade and registers an Expo push token when permissions allow.
+
 ## Privacy rules the UI already follows
 
 - Phone number, exact birthdate and verification documents are never shown — only badges and (optionally) age.

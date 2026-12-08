@@ -32,6 +32,7 @@ import { newId } from '../../platform/ids.js';
 import { OtpProvider } from '../../platform/otp/otp.provider.js';
 import { enqueue } from '../../platform/outbox/outbox.js';
 import { normalizePhone } from '../../platform/phone.js';
+import { RedisService } from '../../platform/redis/redis.service.js';
 import {
   type AuthUser,
   CurrentUser,
@@ -55,9 +56,9 @@ const OTP_MAX_ATTEMPTS = 5;
 export class IdentityService {
   private readonly log = new Logger('Identity');
   // Per-number limits stop SMS-pumping fraud and brute force; per-IP limits stop enumeration.
-  private readonly otpPerPhone = new RateLimiter(5, 10 * 60_000);
+  private readonly otpPerPhone: RateLimiter;
   private readonly otpPerIp: RateLimiter;
-  private readonly verifyPerPhone = new RateLimiter(10, 10 * 60_000);
+  private readonly verifyPerPhone: RateLimiter;
 
   constructor(
     @Inject(DB) private readonly db: Database,
@@ -68,15 +69,24 @@ export class IdentityService {
     @Inject(VerificationService)
     private readonly verification: VerificationService,
     @Inject(OtpProvider) private readonly otp: OtpProvider,
+    @Inject(RedisService) redis: RedisService,
   ) {
-    this.otpPerIp = new RateLimiter(env.OTP_IP_LIMIT_PER_HOUR, 60 * 60_000);
+    const source = () => redis.optional;
+    this.otpPerPhone = new RateLimiter(5, 10 * 60_000, source, 'otp:phone');
+    this.otpPerIp = new RateLimiter(
+      env.OTP_IP_LIMIT_PER_HOUR,
+      60 * 60_000,
+      source,
+      'otp:ip',
+    );
+    this.verifyPerPhone = new RateLimiter(10, 10 * 60_000, source, 'otp:verify');
   }
 
   async requestOtp(rawPhone: string, ip: string) {
     const phone = normalizePhone(rawPhone);
     if (!phone) throw new BadRequestException('Enter a valid mobile number.');
-    this.otpPerIp.consume(`ip:${ip}`);
-    this.otpPerPhone.consume(
+    await this.otpPerIp.consumeAsync(`ip:${ip}`);
+    await this.otpPerPhone.consumeAsync(
       `phone:${phone}`,
       'Too many codes sent to this number. Try again in 10 minutes.',
     );
@@ -102,7 +112,7 @@ export class IdentityService {
   async verifyOtp(rawPhone: string, code: string, deviceName?: string) {
     const phone = normalizePhone(rawPhone);
     if (!phone) throw new BadRequestException('Enter a valid mobile number.');
-    this.verifyPerPhone.consume(`verify:${phone}`);
+    await this.verifyPerPhone.consumeAsync(`verify:${phone}`);
     const phoneHmac = this.crypto.blindIndex(phone);
 
     const challenge = await one<{

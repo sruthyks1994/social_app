@@ -17,6 +17,19 @@ export type Geo = { lat: number; lng: number };
 /** A short-lived "what I'm up for" status shown on the map. Expires automatically. */
 export type Vibe = { emoji: string; text: string; expiresAt: string };
 
+export type PlaceFavorite = {
+  id: string;
+  name: string;
+  area?: string;
+};
+
+export type InterestTag = {
+  id: string;
+  name: string;
+  kind: 'parent' | 'sub';
+  parentId?: string | null;
+};
+
 export type PublicUser = {
   id: string;
   name: string;
@@ -33,6 +46,10 @@ export type PublicUser = {
   area?: string;
   vibe?: Vibe;
   lastActiveMins?: number;
+  matchPct?: number;
+  sharedInterests?: string[];
+  sharedPlaces?: string[];
+  places?: PlaceFavorite[];
 };
 
 export type GradientKey = SwatchName;
@@ -136,6 +153,9 @@ export type Me = {
   avatarGradient: GradientKey;
   photoUri?: string;
   interests: string[];
+  interestIds?: string[];
+  placeIds?: string[];
+  places?: PlaceFavorite[];
   badges: VerificationBadges;
   privacy: PrivacySettings;
   vibe?: Vibe;

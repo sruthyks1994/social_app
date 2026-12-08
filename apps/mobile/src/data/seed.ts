@@ -16,6 +16,7 @@ export const CATEGORIES: Category[] = [
   { id: 'date', label: 'Date', emoji: '💘', gradient: 'red' },
 ];
 
+/** Flat fallback list (legacy). Prefer INTEREST_TREE for nested pickers. */
 export const INTERESTS = [
   'Badminton',
   'Trekking',
@@ -44,6 +45,25 @@ export const INTERESTS = [
   'K-pop',
   'BL',
   'Dating',
+  'Food',
+  'Biryani',
+  'Momos',
+];
+
+export const INTEREST_TREE: { name: string; placeCapable?: boolean; subs: string[] }[] = [
+  {
+    name: 'Food',
+    placeCapable: true,
+    subs: ['Street food', 'Filter coffee', 'Cooking', 'Biryani', 'Dosa', 'South Indian', 'Momos', 'Cafe'],
+  },
+  { name: 'Sports', subs: ['Badminton', 'Football', 'Running', 'Cycling'] },
+  { name: 'Outdoors', subs: ['Trekking', 'Travel', 'Cycling'] },
+  { name: 'Games', subs: ['Board games', 'Chess', 'Gaming'] },
+  { name: 'Creativity', subs: ['Photography', 'Pottery', 'Design', 'Dance'] },
+  { name: 'Music', subs: ['Live music', 'K-pop', 'Stand-up comedy'] },
+  { name: 'Wellness', subs: ['Yoga', 'Meditation'] },
+  { name: 'Learning', subs: ['Reading', 'Languages', 'Startups'] },
+  { name: 'Entertainment', subs: ['Movies', 'BL', 'Dating'] },
 ];
 
 export const ME_ID = 'me';

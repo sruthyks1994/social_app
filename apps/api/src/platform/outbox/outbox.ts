@@ -71,6 +71,17 @@ export type DomainEvents = {
     hostId: string;
     title: string;
   };
+  'activity.reminder': {
+    activityId: string;
+    title: string;
+    startsAt: string;
+    participantIds: string[];
+  };
+  'media.uploaded': {
+    photoId: string;
+    userId: string;
+    storageKey: string;
+  };
 };
 export type EventType = keyof DomainEvents;
 

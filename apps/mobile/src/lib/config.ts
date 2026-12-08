@@ -14,6 +14,8 @@ const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
 
 export const API_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
+  // Local Expo web/dev should hit the machine API, not production extra.apiUrl.
+  (typeof __DEV__ !== 'undefined' && __DEV__ ? defaultHost() : undefined) ||
   extra?.apiUrl ||
   defaultHost()
 ).replace(/\/$/, '');

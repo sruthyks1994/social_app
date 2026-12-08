@@ -66,10 +66,17 @@ The end-to-end suite (`test/gather.e2e-spec.ts`) runs the whole app on an in-mem
 
 OTP: `OTP_PROVIDER=console|whatsapp|sms` + TRAI DLT / Twilio env. KYC: `VERIFICATION_PROVIDER=sim|hyperverge|idfy|signzy`.
 
-## Not built yet
+## Launch ops (wired)
 
-- Photo upload pipeline (S3 presigned upload, EXIF strip, moderation); groups; admin/moderation console; plan reminder scheduler.
-- Live Twilio Verify / Expo Push HTTP (credential seams ready via `TWILIO_*` and `EXPO_ACCESS_TOKEN`).
-- Rate limits and presence are per-instance in memory; with several API instances they move to Redis/Valkey.
-- Account purge job (hard delete after 30 days) and monthly message partition maintenance.
-- OpenAPI document and generated client for the mobile app.
+- Photos: `POST /v1/me/photos` (JPEG EXIF strip, local `.data/media` or S3).
+- OTP / SOS alerts: live Twilio Messaging when `TWILIO_*` is set; Expo Push when `EXPO_ACCESS_TOKEN` is set.
+- KYC: HyperVerge / IDfy / Signzy adapters via `VERIFICATION_PROVIDER` + partner env keys.
+- Redis: Socket.IO adapter, OTP rate limits, presence heartbeats when `REDIS_URL` is set.
+- Worker jobs: plan reminders (~1h before) + 30-day account purge (`ROLE=worker` or `all`).
+- Admin triage: `GET/POST /v1/admin/reports*` with `x-admin-key: $ADMIN_API_KEY`.
+- Mobile force-upgrade: `GET /v1/app-config`.
+- OpenAPI sketch: [`openapi.json`](./openapi.json).
+
+## Still later
+
+- Groups; full admin SSO UI; monthly message partition maintenance; generated OpenAPI client package.

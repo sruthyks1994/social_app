@@ -35,6 +35,7 @@ type State = {
   me: Me;
   themePref: ThemePref;
   users: PublicUser[];
+  suggestedPeople: PublicUser[];
   activities: Activity[];
   conversations: Conversation[];
   messages: Message[];
@@ -50,10 +51,27 @@ type Actions = {
   setPendingPhone: (phone: string) => void;
   requestOtp: (phone: string) => Promise<{ channel?: string; devCode?: string }>;
   verifyOtp: (phone: string, code: string) => Promise<{ isNew: boolean; onboarded: boolean }>;
-  completeOnboarding: (p: Pick<Me, 'name' | 'birthYear' | 'bio' | 'interests'>) => Promise<void>;
+  completeOnboarding: (
+    p: Pick<Me, 'name' | 'birthYear' | 'bio' | 'interests'> & {
+      interestIds?: string[];
+      placeIds?: string[];
+    },
+  ) => Promise<void>;
   bootstrap: () => Promise<void>;
+  loadFeed: (filters?: {
+    radiusKm?: number;
+    category?: string;
+    q?: string;
+    when?: 'any' | 'today' | 'weekend' | 'week';
+    format?: 'any' | 'group' | 'one_on_one';
+    verifiedHosts?: boolean;
+    openOnly?: boolean;
+  }) => Promise<void>;
   refreshActivity: (id: string) => Promise<void>;
-  updateProfile: (p: Partial<Pick<Me, 'name' | 'bio' | 'interests' | 'avatarGradient' | 'photoUri'>>) => Promise<void>;
+  updateProfile: (
+    p: Partial<Pick<Me, 'name' | 'bio' | 'interests' | 'interestIds' | 'placeIds' | 'places' | 'avatarGradient' | 'photoUri'>>,
+  ) => Promise<void>;
+  uploadPhoto: (uri: string, contentType?: 'image/jpeg' | 'image/png' | 'image/webp', base64?: string) => Promise<string>;
   updatePrivacy: (p: Partial<PrivacySettings>) => Promise<void>;
   setThemePref: (t: ThemePref) => void;
   verify: (kind: 'photo' | 'id') => Promise<{ status: string; sessionUrl?: string }>;
@@ -108,6 +126,7 @@ const freshMe: Me = {
 
 const emptyLists = () => ({
   users: [] as PublicUser[],
+  suggestedPeople: [] as PublicUser[],
   activities: [] as Activity[],
   conversations: [] as Conversation[],
   messages: [] as Message[],
@@ -188,17 +207,50 @@ export const useApp = create<State & Actions>()(
               name: p.name,
               birthYear: p.birthYear,
               bio: p.bio,
-              interests: p.interests,
+              ...(p.interestIds?.length
+                ? { interestIds: p.interestIds.filter((id) => !id.startsWith('local-')) }
+                : { interests: p.interests }),
+              ...(p.placeIds?.length ? { placeIds: p.placeIds } : {}),
+              // Keep label fallback when local-only ids remain.
+              ...(p.interestIds?.some((id) => id.startsWith('local-')) ? { interests: p.interests } : {}),
             },
           });
           set({ me: mapMe(me), onboarded: true });
           await get().bootstrap();
         },
 
+        loadFeed: async (filters = {}) => {
+          if (!get().tokens) return;
+          const qs = new URLSearchParams();
+          qs.set('radiusKm', String(filters.radiusKm ?? 12));
+          if (filters.category && filters.category !== 'all') qs.set('category', filters.category);
+          if (filters.q?.trim()) qs.set('q', filters.q.trim());
+          if (filters.when && filters.when !== 'any') qs.set('when', filters.when);
+          if (filters.format && filters.format !== 'any') qs.set('format', filters.format);
+          if (filters.verifiedHosts) qs.set('verifiedHosts', 'true');
+          if (filters.openOnly) qs.set('openOnly', 'true');
+          const [activities, mineGoing, mineHosting, mineReq] = await Promise.all([
+            api<Record<string, unknown>[]>(`/activities?${qs}`),
+            api<Record<string, unknown>[]>('/me/activities?status=going'),
+            api<Record<string, unknown>[]>('/me/activities?status=hosting'),
+            api<Record<string, unknown>[]>('/me/activities?status=requested'),
+          ]);
+          const byId = new Map<string, Activity>();
+          for (const raw of [...activities, ...mineGoing, ...mineHosting, ...mineReq]) {
+            const a = mapActivity(raw);
+            byId.set(a.id, a);
+          }
+          set({
+            activities: [...byId.values()].sort(
+              (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+            ),
+          });
+        },
+
         bootstrap: async () => {
           if (!get().tokens) return;
           try {
-            const [meRaw, activities, mineGoing, mineHosting, mineReq, conversations, notifications, blocks, map] =
+            const [meRaw, activities, mineGoing, mineHosting, mineReq, conversations, notifications, blocks, map, peopleRes] =
               await Promise.all([
                 api<Record<string, unknown>>('/me'),
                 api<Record<string, unknown>[]>('/activities?radiusKm=12'),
@@ -209,9 +261,28 @@ export const useApp = create<State & Actions>()(
                 api<Record<string, unknown>[]>('/notifications'),
                 api<{ userIds: string[] }>('/blocks'),
                 api<{
-                  people: { user: Record<string, unknown>; geo: { lat: number; lng: number }; area?: string; vibe?: Vibe }[];
+                  people: {
+                    user: Record<string, unknown>;
+                    geo: { lat: number; lng: number };
+                    area?: string;
+                    vibe?: Vibe;
+                    matchPct?: number;
+                    sharedInterests?: string[];
+                    sharedPlaces?: string[];
+                  }[];
                   plans: Record<string, unknown>[];
                 }>('/map?radiusKm=12'),
+                api<{
+                  people: {
+                    user: Record<string, unknown>;
+                    distance?: string;
+                    matchPct?: number;
+                    sharedInterests?: string[];
+                    sharedPlaces?: string[];
+                    vibe?: Vibe;
+                    area?: string;
+                  }[];
+                }>('/people?radiusKm=12').catch(() => ({ people: [] })),
               ]);
 
             const byId = new Map<string, Activity>();
@@ -225,7 +296,27 @@ export const useApp = create<State & Actions>()(
 
             const users: PublicUser[] = map.people.map((p) => {
               const u = mapUser(p.user);
-              return { ...u, mapGeo: p.geo, area: p.area, vibe: p.vibe };
+              return {
+                ...u,
+                mapGeo: p.geo,
+                area: p.area,
+                vibe: p.vibe,
+                matchPct: p.matchPct,
+                sharedInterests: p.sharedInterests,
+                sharedPlaces: p.sharedPlaces,
+              };
+            });
+
+            const suggestedPeople: PublicUser[] = (peopleRes.people ?? []).map((p) => {
+              const u = mapUser(p.user);
+              return {
+                ...u,
+                area: p.area ?? u.area,
+                vibe: p.vibe ?? u.vibe,
+                matchPct: p.matchPct,
+                sharedInterests: p.sharedInterests,
+                sharedPlaces: p.sharedPlaces,
+              };
             });
 
             for (const raw of [...activities, ...mineGoing, ...mineHosting, ...mineReq]) {
@@ -270,6 +361,7 @@ export const useApp = create<State & Actions>()(
               notifications: notifications.map(mapNotification),
               blockedIds: blocks.userIds,
               users: collectUsers(activityList, users),
+              suggestedPeople,
             });
             await get().loadTrustedContact();
           } catch (err) {
@@ -287,16 +379,40 @@ export const useApp = create<State & Actions>()(
         },
 
         updateProfile: async (p) => {
+          const realInterestIds = p.interestIds?.filter((id) => !id.startsWith('local-'));
           const me = await api<Record<string, unknown>>('/me', {
             method: 'PATCH',
             json: {
               name: p.name,
               bio: p.bio,
-              interests: p.interests,
               avatarColor: p.avatarGradient,
+              ...(realInterestIds?.length
+                ? { interestIds: realInterestIds }
+                : p.interests
+                  ? { interests: p.interests }
+                  : {}),
+              ...(p.placeIds ? { placeIds: p.placeIds } : {}),
             },
           });
-          set({ me: { ...mapMe(me), photoUri: p.photoUri ?? get().me.photoUri } });
+          set({ me: { ...mapMe(me), photoUri: p.photoUri ?? mapMe(me).photoUri ?? get().me.photoUri } });
+        },
+
+        uploadPhoto: async (uri, contentType = 'image/jpeg', base64) => {
+          let dataBase64 = base64;
+          if (!dataBase64) {
+            const res = await fetch(uri);
+            const buf = await res.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+            dataBase64 = globalThis.btoa(binary);
+          }
+          const out = await api<{ id: string; photoUrl: string }>('/me/photos', {
+            method: 'POST',
+            json: { contentType, dataBase64 },
+          });
+          set((s) => ({ me: { ...s.me, photoUri: out.photoUrl } }));
+          return out.photoUrl;
         },
 
         updatePrivacy: async (p) => {

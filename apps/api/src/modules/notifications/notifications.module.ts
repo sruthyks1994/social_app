@@ -168,6 +168,17 @@ export class NotificationsService implements OnModuleInit {
         activityId: e.activityId,
       });
     });
+    this.bus.on('activity.reminder', async (e, ctx) => {
+      for (const userId of e.participantIds) {
+        await this.create(ctx, {
+          userId,
+          kind: 'reminder',
+          title: 'Starting soon',
+          body: `${e.title} · about an hour`,
+          activityId: e.activityId,
+        });
+      }
+    });
   }
 
   /** Idempotent per (user, kind, activity, actor) within a minute, since the outbox is at-least-once. */

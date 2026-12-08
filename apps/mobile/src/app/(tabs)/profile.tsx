@@ -199,7 +199,7 @@ export default function Profile() {
               confirm({
                 emoji: '👋',
                 title: 'Heading out?',
-                body: 'This resets the demo data on this device.',
+                body: 'You’ll need your phone number to sign back in.',
                 confirmLabel: 'Sign out',
                 destructive: true,
                 onConfirm: () => {
@@ -211,7 +211,7 @@ export default function Profile() {
           />
         </Card>
         <Txt v="mono" color="textFaint" center>
-          GATHER ✶ v1.0.0 · DEMO DATA
+          GATHER ✶ v1.0.0
         </Txt>
       </View>
     </ScrollView>

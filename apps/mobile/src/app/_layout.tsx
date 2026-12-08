@@ -10,13 +10,18 @@ import {
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Linking, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { fetchAppConfig, isForceUpgrade } from '@/lib/app-config';
+import { registerForPushAsync } from '@/lib/push';
 import { useApp } from '@/store/app-store';
-import { palette, useIsDark } from '@/theme';
+import { toast } from '@/store/ui';
+import { palette, space, useIsDark } from '@/theme';
 import { OverlayHost } from '@/ui/overlays';
+import { Button, Screen, Txt } from '@/ui/primitives';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -32,14 +37,65 @@ export default function RootLayout() {
   });
   const hydrated = useApp((s) => s.hydrated);
   const onboarded = useApp((s) => s.onboarded);
+  const tokens = useApp((s) => s.tokens);
   const dark = useIsDark();
   const ready = fontsLoaded && hydrated;
+  const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const cfg = await fetchAppConfig();
+      if (!cfg || cancelled) return;
+      if (isForceUpgrade(cfg.minSupportedVersion)) {
+        setUpgradeMessage(cfg.forceUpgradeMessage);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!onboarded || !tokens) return;
+    void registerForPushAsync().then((token) => {
+      if (token && typeof __DEV__ !== 'undefined' && __DEV__) {
+        toast('Push notifications on', 'success');
+      }
+    });
+  }, [onboarded, tokens]);
+
   if (!ready) return null;
+
+  if (upgradeMessage) {
+    return (
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <Screen>
+            <View style={{ flex: 1, justifyContent: 'center', padding: space.xxl, gap: space.lg }}>
+              <Text style={{ fontSize: 48, textAlign: 'center' }}>⬆️</Text>
+              <Txt v="h1" center>
+                Update required
+              </Txt>
+              <Txt v="body" color="textMuted" center>
+                {upgradeMessage}
+              </Txt>
+              <Button
+                title="Open store"
+                onPress={() => {
+                  void Linking.openURL('https://play.google.com/store/apps/details?id=com.gather.app');
+                }}
+              />
+            </View>
+          </Screen>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    );
+  }
 
   const p = dark ? palette.dark : palette.light;
   const base = dark ? DarkTheme : DefaultTheme;

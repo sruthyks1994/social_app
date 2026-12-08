@@ -26,6 +26,15 @@ export function mapMe(raw: Record<string, unknown>): Me {
     avatarGradient: gradient(String(raw.avatarColor ?? raw.avatarGradient ?? 'lime')),
     photoUri: (raw.photoUrl as string | undefined) ?? (raw.photoUri as string | undefined),
     interests: Array.isArray(raw.interests) ? (raw.interests as string[]) : [],
+    interestIds: Array.isArray(raw.interestIds) ? (raw.interestIds as string[]) : undefined,
+    placeIds: Array.isArray(raw.placeIds) ? (raw.placeIds as string[]) : undefined,
+    places: Array.isArray(raw.places)
+      ? (raw.places as { id: string; name: string; area?: string }[]).map((p) => ({
+          id: String(p.id),
+          name: String(p.name),
+          area: p.area,
+        }))
+      : undefined,
     badges,
     privacy: {
       discoverable: privacy.discoverable ?? true,
@@ -61,6 +70,16 @@ export function mapUser(raw: Record<string, unknown>): PublicUser {
     area: raw.area as string | undefined,
     vibe: raw.vibe as Vibe | undefined,
     lastActiveMins: raw.lastActiveMins as number | undefined,
+    matchPct: typeof raw.matchPct === 'number' ? raw.matchPct : undefined,
+    sharedInterests: Array.isArray(raw.sharedInterests) ? (raw.sharedInterests as string[]) : undefined,
+    sharedPlaces: Array.isArray(raw.sharedPlaces) ? (raw.sharedPlaces as string[]) : undefined,
+    places: Array.isArray(raw.places)
+      ? (raw.places as { id: string; name: string; area?: string }[]).map((p) => ({
+          id: String(p.id),
+          name: String(p.name),
+          area: p.area,
+        }))
+      : undefined,
   };
 }
 

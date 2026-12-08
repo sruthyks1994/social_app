@@ -17,7 +17,9 @@ import { AppModule } from '../src/app.module.js';
 import { ActivityService } from '../src/modules/activity/activity.service.js';
 import { IdentityService } from '../src/modules/identity/identity.module.js';
 import { LocationService } from '../src/modules/location/location.module.js';
+import { PlacesService } from '../src/modules/location/places.service.js';
 import { MessagingService } from '../src/modules/messaging/messaging.service.js';
+import { InterestsService } from '../src/modules/profile/interests.service.js';
 import { ProfileService } from '../src/modules/profile/profile.service.js';
 import { VerificationService } from '../src/modules/verification/verification.module.js';
 import { DB, type Database } from '../src/platform/db/database.js';
@@ -37,6 +39,7 @@ type Person = {
   onMap: boolean;
   whoCanMessage?: 'everyone' | 'verified';
   vibe?: { emoji: string; text: string; hours: number };
+  places?: string[];
 };
 
 const PEOPLE: Person[] = [
@@ -47,10 +50,11 @@ const PEOPLE: Person[] = [
     birthYear: 1996,
     color: 'lime',
     bio: 'Trying out Gather.',
-    interests: ['Trekking', 'Board games', 'Startups', 'Cycling'],
+    interests: ['Trekking', 'Board games', 'Startups', 'Cycling', 'Food', 'Biryani'],
     verified: [],
     at: { lat: 12.9121, lng: 77.6446 },
     onMap: false,
+    places: ['Third Wave Coffee HSR', 'Meghana Foods Indiranagar'],
   },
   {
     key: 'ananya',
@@ -59,12 +63,13 @@ const PEOPLE: Person[] = [
     birthYear: 1999,
     color: 'pink',
     bio: 'Product designer. Weekend trekker, weekday filter-coffee loyalist.',
-    interests: ['Trekking', 'Design', 'Filter coffee'],
+    interests: ['Trekking', 'Design', 'Filter coffee', 'Food'],
     verified: ['photo', 'id'],
     at: { lat: 12.9338, lng: 77.6268 },
     onMap: true,
     whoCanMessage: 'everyone',
     vibe: { emoji: '☕', text: 'Up for filter coffee', hours: 2 },
+    places: ['Third Wave Coffee HSR', 'Truffles Koramangala'],
   },
   {
     key: 'rahul',
@@ -100,11 +105,12 @@ const PEOPLE: Person[] = [
     birthYear: 1997,
     color: 'red',
     bio: 'Backend engineer, amateur guitarist, eternal street-food explorer.',
-    interests: ['Live music', 'Street food', 'Startups'],
+    interests: ['Live music', 'Street food', 'Startups', 'Food', 'Momos', 'Biryani'],
     verified: ['photo', 'id'],
     at: { lat: 12.9707, lng: 77.6391 },
     onMap: true,
     vibe: { emoji: '🍜', text: 'Momo hunt, anyone?', hours: 1 },
+    places: ['Meghana Foods Indiranagar', 'Empire Restaurant Koramangala', 'Burma Burma Indiranagar'],
   },
   {
     key: 'priya',
@@ -113,10 +119,11 @@ const PEOPLE: Person[] = [
     birthYear: 1993,
     color: 'yellow',
     bio: 'Yoga teacher. Sunrise sessions in Cubbon Park.',
-    interests: ['Yoga', 'Meditation', 'Cooking'],
+    interests: ['Yoga', 'Meditation', 'Cooking', 'Food'],
     verified: ['photo', 'id'],
     at: { lat: 12.9763, lng: 77.5929 },
     onMap: false,
+    places: ['CTR Shri Sagar', 'MTR Lalbagh'],
   },
   {
     key: 'kabir',
@@ -371,6 +378,70 @@ const PLANS: Plan[] = [
     going: ['meera', 'kabir'],
   },
   {
+    key: 'lakejog',
+    host: 'priya',
+    title: 'Ulsoor Lake evening jog',
+    description: 'Easy 5k pace group. Meet at the boat club gate. All levels welcome.',
+    categoryId: 'sports',
+    format: 'group',
+    startsAt: at(0, 18),
+    durationMins: 60,
+    area: 'Ulsoor',
+    venue: 'Ulsoor Lake boat club entrance',
+    capacity: 16,
+    joinPolicy: 'open',
+    visibility: 'public',
+    going: ['rahul', 'ananya', 'kabir'],
+  },
+  {
+    key: 'pottery',
+    host: 'meera',
+    title: 'Weekend pottery workshop',
+    description: 'Throw a bowl on the wheel. Clay and tools included. Wear clothes you can dirty.',
+    categoryId: 'art',
+    format: 'group',
+    startsAt: at(5, 11),
+    durationMins: 180,
+    area: 'Jayanagar',
+    venue: 'Clay Stories studio, 4th Block',
+    capacity: 8,
+    joinPolicy: 'approval',
+    visibility: 'public',
+    going: ['sneha'],
+  },
+  {
+    key: 'biryani',
+    host: 'kabir',
+    title: 'Meghana’s biryani lunch club',
+    description: 'Split a family pack, debate the spice level, leave happy. Vegetarians: paneer biryani works.',
+    categoryId: 'food',
+    format: 'group',
+    startsAt: at(0, 13),
+    durationMins: 75,
+    area: 'Indiranagar',
+    venue: 'Meghana Foods, 100 Feet Road',
+    capacity: 6,
+    joinPolicy: 'open',
+    visibility: 'public',
+    going: ['vikram', 'arjun', 'demo'],
+  },
+  {
+    key: 'startupwalk',
+    host: 'rahul',
+    title: 'Koramangala founders walk',
+    description: 'Walk-and-talk for builders. No decks. Share one problem you’re stuck on.',
+    categoryId: 'tech',
+    format: 'group',
+    startsAt: at(3, 8),
+    durationMins: 60,
+    area: 'Koramangala',
+    venue: 'Sony World Signal',
+    capacity: 10,
+    joinPolicy: 'open',
+    visibility: 'verified_only',
+    going: ['ananya'],
+  },
+  {
     key: 'chai',
     host: 'demo',
     title: 'Startup ideas over chai',
@@ -485,15 +556,39 @@ async function main() {
   const db = app.get<Database>(DB);
   const identity = app.get(IdentityService, { strict: false });
   const profiles = app.get(ProfileService, { strict: false });
+  const interests = app.get(InterestsService, { strict: false });
+  const places = app.get(PlacesService, { strict: false });
   const verification = app.get(VerificationService, { strict: false });
   const location = app.get(LocationService, { strict: false });
   const activities = app.get(ActivityService, { strict: false });
   const messaging = app.get(MessagingService, { strict: false });
   const relay = app.get(OutboxRelay, { strict: false });
 
+  await interests.ensureSystemCatalog();
+  await places.ensureSeedPlaces();
+
+  const placeByName = new Map(
+    (await places.search('')).matches.map((p) => [p.name, p.id] as const),
+  );
+
   if (await identity.userIdForPhone(PEOPLE[0]!.phone)) {
+    // Refresh interest/place links on existing demo people without wiping chats/plans.
+    for (const p of PEOPLE) {
+      const id = await identity.userIdForPhone(p.phone);
+      if (!id) continue;
+      const placeIds = (p.places ?? [])
+        .map((name) => placeByName.get(name))
+        .filter((x): x is string => !!x);
+      await profiles.updateProfile(id, {
+        interests: p.interests,
+        placeIds,
+      });
+    }
+    await db.execute(
+      sql`UPDATE profile.profiles SET last_seen_at = now() - (random() * interval '20 minutes')`,
+    );
     console.log(
-      'Already seeded. Delete .data/pglite (or the database) to start fresh.',
+      'Catalog ready and demo interest/place matches refreshed. Delete .data/pglite to fully reseed.',
     );
     await app.close();
     return;
@@ -503,12 +598,16 @@ async function main() {
   for (const p of PEOPLE) {
     const id = await db.transaction((tx) => identity.createUser(tx, p.phone));
     ids[p.key] = id;
+    const placeIds = (p.places ?? [])
+      .map((name) => placeByName.get(name))
+      .filter((x): x is string => !!x);
     await profiles.updateProfile(id, {
       name: p.name,
       birthYear: p.birthYear,
       bio: p.bio,
       interests: p.interests,
       avatarColor: p.color,
+      placeIds: placeIds.length ? placeIds : undefined,
     });
     await profiles.updatePrivacy(id, {
       showOnMap: p.onMap,

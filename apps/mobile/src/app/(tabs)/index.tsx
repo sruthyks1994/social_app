@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInRight } from 'react-native-reanimated';
 
@@ -20,25 +20,18 @@ type Filters = { when: When; maxKm: number; format: 'any' | 'group' | 'one_on_on
 const DEFAULT_FILTERS: Filters = { when: 'any', maxKm: 10, format: 'any', verifiedHosts: false, openOnly: false };
 const TILTS = [-2.5, 2, -1.5, 2.5, -2, 1.5];
 
-function matchesWhen(a: Activity, when: When, now: number) {
-  if (when === 'any') return true;
-  const d = new Date(a.startsAt);
-  const today = new Date(now);
-  if (when === 'today') return d.toDateString() === today.toDateString();
-  if (when === 'week') return d.getTime() - now < 7 * 86_400_000;
-  const day = d.getDay();
-  return (day === 0 || day === 6) && d.getTime() - now < 8 * 86_400_000;
-}
-
 export default function Discover() {
   const { c } = useTheme();
   const me = useApp((s) => s.me);
   const activities = useApp((s) => s.activities);
-  const users = useApp((s) => s.users);
+  const suggestedPeople = useApp((s) => s.suggestedPeople);
   const blocked = useApp((s) => s.blockedIds);
   const unreadNotifs = useApp((s) => s.notifications.filter((n) => !n.read).length);
+  const loadFeed = useApp((s) => s.loadFeed);
+  const bootstrap = useApp((s) => s.bootstrap);
   const [cat, setCat] = useState<CategoryId | 'all'>('all');
   const [q, setQ] = useState('');
+  const [qDebounced, setQDebounced] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -46,11 +39,39 @@ export default function Discover() {
   const [sheet, setSheet] = useState(false);
   const [now] = useState(Date.now);
 
-  // Simulated network fetch so the skeleton state is part of the experience.
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 700);
+    const t = setTimeout(() => setQDebounced(q), 280);
     return () => clearTimeout(t);
-  }, []);
+  }, [q]);
+
+  const fetchFeed = useCallback(async () => {
+    await loadFeed({
+      radiusKm: filters.maxKm,
+      category: cat === 'all' ? undefined : cat,
+      q: qDebounced,
+      when: filters.when,
+      format: filters.format,
+      verifiedHosts: filters.verifiedHosts,
+      openOnly: filters.openOnly,
+    });
+  }, [loadFeed, filters, cat, qDebounced]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        await fetchFeed();
+      } catch {
+        /* offline / auth */
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchFeed]);
 
   const activeFilters =
     (filters.when !== 'any' ? 1 : 0) +
@@ -60,33 +81,19 @@ export default function Discover() {
     (filters.openOnly ? 1 : 0);
 
   const visible = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    const iAmVerified = me.badges.id || me.badges.photo;
     return activities
       .filter((a) => !a.cancelled && !blocked.includes(a.hostId) && new Date(a.startsAt).getTime() > now)
-      .filter((a) => iAmVerified || a.visibility !== 'verified_only' || a.myStatus !== 'none')
-      .filter((a) => cat === 'all' || a.categoryId === cat)
-      .filter((a) => !query || a.title.toLowerCase().includes(query) || a.area.toLowerCase().includes(query))
-      .filter((a) => matchesWhen(a, filters.when, now))
-      .filter((a) => a.distanceKm <= filters.maxKm)
-      .filter((a) => filters.format === 'any' || a.format === filters.format)
-      .filter((a) => (filters.openOnly ? a.joinPolicy === 'open' : true))
-      .filter((a) => {
-        if (!filters.verifiedHosts) return true;
-        const host = users.find((u) => u.id === a.hostId);
-        return a.hostId === me.id || !!(host?.badges.id || host?.badges.photo);
-      })
       .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
-  }, [activities, blocked, cat, q, me.badges, me.id, now, filters, users]);
+  }, [activities, blocked, now]);
 
   const soon = visible.filter((a) => +new Date(a.startsAt) - now < 48 * 3600_000).slice(0, 6);
   const rest = visible.filter((a) => !soon.includes(a));
 
-  const bootstrap = useApp((s) => s.bootstrap);
   const refresh = async () => {
     setRefreshing(true);
     try {
       await bootstrap();
+      await fetchFeed();
     } catch {
       /* offline / auth */
     } finally {
@@ -109,7 +116,6 @@ export default function Discover() {
             onRefresh={refresh}
           />
         }>
-        {/* Header */}
         <Animated.View entering={FadeInDown.duration(500)}>
           <Row style={{ paddingHorizontal: space.xl, paddingTop: space.md, justifyContent: 'space-between' }}>
             <Row gap={space.md} style={{ flex: 1 }}>
@@ -153,7 +159,6 @@ export default function Discover() {
             </Row>
           </View>
 
-          {/* Search + filter */}
           <Row gap={space.sm} style={{ marginHorizontal: space.xl, marginTop: space.lg }}>
             <Sticker offset={0} r={radius.lg} borderColor={c.hairline} style={{ flex: 1, marginRight: 0, marginBottom: 0 }}>
               <Row gap={space.sm} style={{ paddingHorizontal: space.lg, height: 50 }}>
@@ -209,68 +214,81 @@ export default function Discover() {
           </Row>
         </Animated.View>
 
-        {/* Categories */}
-        <FlatList
-          horizontal
-          data={[{ id: 'all' as const, label: 'All', emoji: '✶', gradient: 'lime' as const }, ...CATEGORIES]}
-          keyExtractor={(i) => i.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.sm, paddingVertical: space.lg }}
-          renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInRight.delay(index * 40).duration(400)}>
+        {suggestedPeople.filter((u) => !blocked.includes(u.id) && (u.matchPct ?? 0) > 0).length ? (
+          <Animated.View entering={FadeInDown.delay(60).duration(450)} style={{ marginTop: space.md }}>
+            <SectionHeader title="People for you" />
+            <FlatList
+              horizontal
+              data={suggestedPeople
+                .filter((u) => !blocked.includes(u.id))
+                .sort((a, b) => (b.matchPct ?? 0) - (a.matchPct ?? 0))
+                .slice(0, 12)}
+              keyExtractor={(u) => u.id}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.md, paddingBottom: space.sm }}
+              renderItem={({ item: u, index }) => (
+                <Animated.View entering={FadeInRight.delay(index * 40)}>
+                  <PressableScale onPress={() => router.push(`/user/${u.id}`)} accessibilityLabel={`${u.name}, ${u.matchPct ?? 0}% match`}>
+                    <Sticker offset={3} r={radius.xl} style={{ width: 168 }}>
+                      <View style={{ padding: space.md, gap: space.sm }}>
+                        <Avatar name={u.name} gradient={u.avatarGradient} size={44} verified={u.badges.photo || u.badges.id} />
+                        <Txt v="h3" numberOfLines={1}>
+                          {u.name}
+                        </Txt>
+                        <Txt v="mono" color="primaryText" upper>
+                          {u.matchPct ?? 0}% match
+                        </Txt>
+                        <Txt v="caption" color="textMuted" numberOfLines={2}>
+                          {(u.sharedInterests ?? u.interests).slice(0, 3).join(' · ') || u.area || 'Nearby'}
+                        </Txt>
+                      </View>
+                    </Sticker>
+                  </PressableScale>
+                </Animated.View>
+              )}
+            />
+          </Animated.View>
+        ) : null}
+
+        <Animated.View entering={FadeIn.delay(100).duration(400)} style={{ marginTop: space.lg }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.sm }}>
+            <Chip label="All" selected={cat === 'all'} onPress={() => setCat('all')} />
+            {CATEGORIES.map((item) => (
               <Chip
+                key={item.id}
                 label={item.label}
                 emoji={item.emoji}
-                color={item.gradient}
                 selected={cat === item.id}
                 onPress={() => setCat(item.id)}
               />
-            </Animated.View>
-          )}
-        />
+            ))}
+          </ScrollView>
+        </Animated.View>
 
         {loading ? (
-          <View style={{ gap: space.lg }}>
-            <ScrollView horizontal scrollEnabled={false} contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.lg }}>
-              <FeatureCardSkeleton />
-              <FeatureCardSkeleton />
-            </ScrollView>
+          <View style={{ marginTop: space.xl, paddingHorizontal: space.xl, gap: space.md }}>
+            <FeatureCardSkeleton />
             <ActivityRowSkeleton />
             <ActivityRowSkeleton />
           </View>
+        ) : visible.length === 0 ? (
+          <Animated.View entering={FadeIn.duration(400)} style={{ paddingHorizontal: space.xl, marginTop: space.xxl }}>
+            <EmptyState
+              emoji="🗺️"
+              title="Nothing nearby yet"
+              body="Widen the distance filter, or be the one who posts the first plan."
+              action={<Button title="Create a plan" onPress={() => router.push('/create')} />}
+            />
+          </Animated.View>
         ) : (
-          <Animated.View entering={FadeIn.duration(300)}>
-            {visible.length === 0 ? (
-              <EmptyState
-                emoji="🔭"
-                title="Nothing matches"
-                body="Loosen the filters, try another vibe, or start something yourself."
-                action={
-                  activeFilters || cat !== 'all' || q ? (
-                    <Button
-                      title="Reset filters"
-                      size="md"
-                      variant="secondary"
-                      onPress={() => {
-                        setFilters(DEFAULT_FILTERS);
-                        setCat('all');
-                        setQ('');
-                      }}
-                    />
-                  ) : (
-                    <Button title="Host a plan" size="md" onPress={() => router.push('/create')} />
-                  )
-                }
-              />
-            ) : null}
-
+          <Animated.View entering={FadeIn.duration(400)} style={{ marginTop: space.xl }}>
             {soon.length > 0 ? (
               <View style={{ marginBottom: space.xl }}>
                 <SectionHeader title="Happening soon" count={soon.length} />
                 <FlatList
                   horizontal
                   data={soon}
-                  keyExtractor={(a) => a.id}
+                  keyExtractor={(a: Activity) => a.id}
                   showsHorizontalScrollIndicator={false}
                   snapToInterval={264 + space.lg + 5}
                   decelerationRate="fast"
@@ -290,7 +308,7 @@ export default function Discover() {
             {rest.length > 0 ? (
               <View>
                 <SectionHeader title="More near you" count={rest.length} />
-                <View style={{ gap: space.md }}>
+                <View style={{ gap: space.md, paddingHorizontal: space.xl }}>
                   {rest.map((a, i) => (
                     <Animated.View key={a.id} entering={FadeInDown.delay(120 + i * 60).duration(450)}>
                       <ActivityRow a={a} />

@@ -14,8 +14,14 @@ import {
   one,
   rows,
 } from '../../platform/db/database.js';
+import { computeMatch } from '../../platform/match.js';
 import { OutboxBus } from '../../platform/outbox/outbox.js';
+import { pgArray } from '../../platform/pg-array.js';
+import { PlacesService } from '../location/places.service.js';
 import { SafetyService } from '../safety/safety.module.js';
+import { InterestsService } from './interests.service.js';
+
+export { pgArray };
 
 export const AVATAR_COLORS = [
   'lime',
@@ -124,6 +130,8 @@ export class ProfileService implements OnModuleInit {
     @Inject(DB) private readonly db: Database,
     @Inject(SafetyService) private readonly safety: SafetyService,
     @Inject(OutboxBus) private readonly bus: OutboxBus,
+    @Inject(InterestsService) private readonly interests: InterestsService,
+    @Inject(PlacesService) private readonly places: PlacesService,
   ) {}
 
   onModuleInit() {
@@ -210,7 +218,27 @@ export class ProfileService implements OnModuleInit {
       (r.whoCanMessage === 'verified' &&
         (viewerBadges.photo || viewerBadges.id)) ||
       (await this.shareActivity(viewerId, userId));
-    return { ...toPublic(r), canMessage };
+    const match = await this.matchAgainst(viewerId, userId);
+    const placeMap = await this.places.forUsers([userId]);
+    const places = (placeMap.get(userId) ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      area: p.area,
+    }));
+    return { ...toPublic(r), canMessage, ...match, places };
+  }
+
+  async matchAgainst(viewerId: string, otherId: string) {
+    const [interestMap, placeMap] = await Promise.all([
+      this.interests.forUsers([viewerId, otherId]),
+      this.places.forUsers([viewerId, otherId]),
+    ]);
+    return computeMatch(
+      interestMap.get(viewerId) ?? [],
+      interestMap.get(otherId) ?? [],
+      placeMap.get(viewerId) ?? [],
+      placeMap.get(otherId) ?? [],
+    );
   }
 
   /** Public cards for many users at once. Missing / deleted / blocked users are omitted. */
@@ -283,6 +311,8 @@ export class ProfileService implements OnModuleInit {
       name?: string;
       bio?: string;
       interests?: string[];
+      interestIds?: string[];
+      placeIds?: string[];
       avatarColor?: string;
       birthYear?: number;
     },
@@ -305,11 +335,30 @@ export class ProfileService implements OnModuleInit {
               ON CONFLICT (user_id) DO UPDATE SET birth_year = excluded.birth_year`,
         );
       }
+
+      if (input.interestIds?.length) {
+        await this.interests.setUserInterests(userId, input.interestIds, tx);
+      } else if (input.interests?.length) {
+        const tags = await this.interests.resolveLabels(
+          input.interests,
+          userId,
+          tx,
+        );
+        await this.interests.setUserInterests(
+          userId,
+          tags.map((t) => t.id),
+          tx,
+        );
+      }
+
+      if (input.placeIds) {
+        await this.places.setUserPlaces(userId, input.placeIds, null, tx);
+      }
+
       await tx.execute(sql`
         UPDATE profile.profiles SET
           display_name = coalesce(${input.name ?? null}, display_name),
           bio          = coalesce(${input.bio ?? null}, bio),
-          interests    = coalesce(${input.interests ? pgArray(input.interests) : null}::text[], interests),
           avatar_color = coalesce(${input.avatarColor ?? null}, avatar_color),
           updated_at   = now()
         WHERE user_id = ${userId}`);
@@ -364,9 +413,4 @@ function privacyFrom(r: PrivacyRow): PrivacySettings {
     activityHistory: r.activityHistory,
     showOnMap: r.showOnMap,
   };
-}
-
-/** Postgres array literal for a bound parameter (works identically on node-postgres and PGlite). */
-export function pgArray(values: string[]): string {
-  return `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`;
 }

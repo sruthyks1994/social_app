@@ -2,12 +2,15 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Inject,
   Injectable,
   Module,
   type OnModuleInit,
+  Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -26,6 +29,7 @@ import {
   type AuthUser,
   CurrentUser,
 } from '../../platform/security/auth.guard.js';
+import { PlacesService } from './places.service.js';
 
 export type Vibe = { emoji: string; text: string; expiresAt: string };
 
@@ -181,9 +185,74 @@ class LocationController {
   }
 }
 
+const nearbySchema = z.object({
+  radiusKm: z.coerce.number().min(1).max(25).default(8),
+  q: z.string().trim().max(80).optional(),
+});
+
+const placeSearchSchema = z.object({
+  q: z.string().trim().max(80).default(''),
+});
+
+const createPlaceSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    area: z.string().trim().max(80).optional(),
+    category: z.string().trim().max(40).optional(),
+    providerPlaceId: z.string().trim().max(80).optional(),
+    provider: z.enum(['osm', 'user', 'seed']).optional(),
+  })
+  .strict();
+
+@Controller('places')
+class PlacesController {
+  constructor(
+    @Inject(PlacesService) private readonly places: PlacesService,
+    @Inject(LocationService) private readonly location: LocationService,
+  ) {}
+
+  @Get('nearby')
+  nearby(
+    @CurrentUser() user: AuthUser,
+    @Query(new Zod(nearbySchema)) q: z.infer<typeof nearbySchema>,
+  ) {
+    return this.places.nearby(user.id, q.radiusKm, q.q);
+  }
+
+  @Get()
+  async search(
+    @CurrentUser() user: AuthUser,
+    @Query(new Zod(placeSearchSchema)) q: z.infer<typeof placeSearchSchema>,
+  ) {
+    const origin = await this.location.viewerPoint(user.id);
+    return this.places.search(q.q, origin);
+  }
+
+  @Post()
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new Zod(createPlaceSchema)) body: z.infer<typeof createPlaceSchema>,
+  ) {
+    return this.places.createOrResolve(
+      {
+        name: body.name,
+        lat: body.lat,
+        lng: body.lng,
+        area: body.area,
+        category: body.category,
+        provider: body.provider ?? 'user',
+        providerPlaceId: body.providerPlaceId,
+      },
+      user.id,
+    );
+  }
+}
+
 @Module({
-  controllers: [LocationController],
-  providers: [LocationService],
-  exports: [LocationService],
+  controllers: [LocationController, PlacesController],
+  providers: [LocationService, PlacesService],
+  exports: [LocationService, PlacesService],
 })
 export class LocationModule {}

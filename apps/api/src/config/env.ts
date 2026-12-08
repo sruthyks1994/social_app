@@ -55,9 +55,43 @@ const schema = z.object({
   OUTBOX_POLL_MS: z.coerce.number().int().default(400),
   /** OTP requests allowed per IP per hour (anti-enumeration / SMS pumping). */
   OTP_IP_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(20),
-  /** Expo / FCM push — when unset, push is logged only. */
+  /** Expo / FCM push — when unset, push is logged only outside production. */
   EXPO_ACCESS_TOKEN: z.string().optional(),
   MAP_PROVIDER: z.enum(['osm', 'mappls', 'google']).default('osm'),
+  /** Public base URL of this API (used in photo URLs + KYC callbacks). */
+  PUBLIC_API_URL: z.string().default('http://localhost:3000'),
+  MEDIA_STORAGE: z.enum(['local', 's3']).default('local'),
+  MEDIA_LOCAL_DIR: z.string().default('./.data/media'),
+  MEDIA_PUBLIC_BASE_URL: z.string().optional(),
+  MEDIA_REQUIRE_MODERATION: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().default('ap-south-1'),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_ENDPOINT: z.string().optional(),
+  HYPERVERGE_APP_ID: z.string().optional(),
+  HYPERVERGE_APP_KEY: z.string().optional(),
+  HYPERVERGE_BASE_URL: z.string().default('https://ind.idv.hyperverge.co'),
+  HYPERVERGE_PHOTO_WORKFLOW_ID: z.string().optional(),
+  HYPERVERGE_ID_WORKFLOW_ID: z.string().optional(),
+  IDFY_ACCOUNT_ID: z.string().optional(),
+  IDFY_API_KEY: z.string().optional(),
+  IDFY_BASE_URL: z.string().default('https://api.kyc.idfy.com'),
+  IDFY_PHOTO_PROFILE_ID: z.string().optional(),
+  IDFY_ID_PROFILE_ID: z.string().optional(),
+  SIGNZY_USERNAME: z.string().optional(),
+  SIGNZY_PASSWORD: z.string().optional(),
+  SIGNZY_BASE_URL: z.string().default('https://api.signzy.app'),
+  MIN_SUPPORTED_VERSION: z.string().default('1.0.0'),
+  LATEST_VERSION: z.string().default('1.0.0'),
+  FORCE_UPGRADE_MESSAGE: z
+    .string()
+    .default('Please update Gather to continue. This version is no longer supported.'),
+  ADMIN_API_KEY: z.string().optional(),
+  JOB_POLL_MS: z.coerce.number().int().positive().default(60_000),
 });
 
 export type Env = z.infer<typeof schema> & {
